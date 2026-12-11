@@ -5,6 +5,6 @@
    Upload this file once, next to index.html. When you update the app later,
    replace only index.html and leave this file alone. */
 window.PTCGL_CONFIG = {
-  url: 'https://buhpydsofuicgvfogcbs.supabase.co/rest/v1/',
+  url: 'https://buhpydsofuicgvfogcbs.supabase.co',
   anonKey: 'sb_publishable_CVJGgUCtEK3PuR6v3XxXSQ_pgUyrs2Z'   // your publishable key goes here
 };
