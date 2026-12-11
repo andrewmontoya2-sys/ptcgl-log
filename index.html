@@ -697,7 +697,8 @@ function gate(modeName,msg,err){
   $('gErr').textContent=err||'';$('gate').hidden=false;$('gate').dataset.mode=modeName;
   (setup?$('gUrl'):np?$('gNew'):$('gEmail')).focus();
 }
-function cfg(){const c=window.PTCGL_CONFIG||{};return{url:(c.url||LS.get('ptcgl-sb-url','')||'').trim(),key:(c.anonKey||LS.get('ptcgl-sb-key','')||'').trim()}}
+const baseUrl=u=>{u=String(u||'').trim();try{return new URL(u).origin}catch(e){return u}};
+function cfg(){const c=window.PTCGL_CONFIG||{};return{url:baseUrl(c.url||LS.get('ptcgl-sb-url','')),key:String(c.anonKey||LS.get('ptcgl-sb-key','')||'').trim()}}
 async function begin(user){
   $('gate').hidden=true;$('who').textContent=user.email||'';$('signOut').hidden=false;
   $('status').textContent='Loading your games…';
@@ -719,7 +720,7 @@ $('gateForm').addEventListener('submit',async e=>{
   if($('gate').dataset.mode==='setup'){
     const u=$('gUrl').value.trim(),k=$('gKey').value.trim();
     if(!/^https:\/\/.+/.test(u)||k.length<20){$('gErr').textContent='Paste the Project URL (starts with https://) and the publishable key (starts with sb_publishable_).';return}
-    LS.set('ptcgl-sb-url',u);LS.set('ptcgl-sb-key',k);connect();return;
+    LS.set('ptcgl-sb-url',baseUrl(u));LS.set('ptcgl-sb-key',k);connect();return;
   }
   if($('gate').dataset.mode==='newpass'){
     const pw=$('gNew').value;if(pw.length<6){$('gErr').textContent='Use at least 6 characters.';return}
