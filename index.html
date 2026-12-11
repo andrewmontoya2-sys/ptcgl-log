@@ -658,7 +658,7 @@ $('bkGo').onclick=async()=>{
 $('restoreBtn').onclick=()=>openBk('restore');
 $('restoreFile').addEventListener('change',async()=>{const f=$('restoreFile').files[0];if(f)doRestore(await f.text())});
 async function doRestore(txt){
-  if(!store){toast('Still connecting — try again in a moment');return}
+  if(!store){toast(loadErr?'Can\'t restore yet: '+loadErr:'Still connecting — try again in a moment');return}
   let b;try{b=JSON.parse(String(txt||'').trim())}catch(e){toast('That isn\'t a PTCGL Log backup');return}
   const list=Array.isArray(b)?b:b&&Array.isArray(b.games)?b.games:null;
   if(!list){toast('That isn\'t a PTCGL Log backup');return}
@@ -687,7 +687,7 @@ $('copyCsv').onclick=async()=>{
 };
 
 /* ---------- sign-in and connection ---------- */
-let sb=null;
+let sb=null,loadErr='';
 const recovering=/type=recovery/.test(location.hash);
 function gate(modeName,msg,err){
   const setup=modeName==='setup',np=modeName==='newpass',auth=modeName==='auth';
@@ -703,7 +703,7 @@ async function begin(user){
   $('gate').hidden=true;$('who').textContent=user.email||'';$('signOut').hidden=false;
   $('status').textContent='Loading your games…';
   const s=supaStore(sb,user.id);let first=true;
-  await s.start(list=>{games=list;render();if(first){first=false;ready(s,'Synced to your account')}},err=>{$('status').textContent='Could not load your games: '+(err&&err.message||err)+'. Reload to try again.'});
+  await s.start(list=>{games=list;render();if(first){first=false;ready(s,'Synced to your account')}},err=>{loadErr=(err&&err.message)||String(err);$('status').textContent='Could not load your games: '+loadErr});
 }
 async function connect(){
   const c=cfg();
