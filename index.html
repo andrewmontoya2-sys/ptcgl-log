@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTCGL Log</title>
+<!-- Your Supabase settings live in config.js, next to this file, so updating
+     index.html later never touches them. -->
+<script src="config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a player's own scorekeeping — quick, plain, competitive.
+   IDEA: a tournament match slip: fill in decks and turn order, circle W / L / T.
+   PICTURE: the slip itself at top, then a big record readout and the matchup sheet.
+   COLOUR and TYPE: white paper, ink black, signal red, sky blue support; Barlow Condensed numerals + Inter.
+   LAYOUT: slip and record share the first screen; matchups, charts and log below; one column under 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101318);--paper:light-dark(#f4f6f8,#181c23);--ink:light-dark(#11151b,#eef1f5);--mute:light-dark(#5b6573,#9aa4b2);--line:light-dark(#d9dee5,#2a313b);--red:light-dark(#d7261e,#ff5a4f);--blue:light-dark(#1f7ac9,#5fb0f0);--win:light-dark(#1f7ac9,#5fb0f0);--loss:light-dark(#d7261e,#ff5a4f);--tie:light-dark(#8a93a0,#8a93a0)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:28px;margin-bottom:12px;text-wrap:balance}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.muted{color:var(--mute)}.small{font-size:13px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:stretch}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+.title{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.title h1{font-size:clamp(32px,5vw,46px)}
+#status{font-size:13px;color:var(--mute)}
+.slip{background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:18px;display:grid;gap:14px}
+.slip .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.slip .row{grid-template-columns:minmax(0,1fr)}}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
+input,select,textarea{background:var(--bg);border:1.5px solid var(--line);border-radius:9px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:44px;resize:vertical}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--bg)}
+.seg button{flex:1;border:0;background:none;min-height:44px;font-weight:600;padding:0 8px}
+.seg button+button{border-left:1.5px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.res{display:grid;grid-template-columns:1fr 1fr .6fr;gap:10px}
+.res button{min-height:64px;border-radius:12px;border:2px solid currentColor;background:var(--bg);font:800 30px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.res .w{color:var(--win)}.res .l{color:var(--loss)}.res .t{color:var(--tie)}
+.res button:hover{background:currentColor}.res button:hover span{color:var(--bg)}
+.res button:disabled{opacity:.45;cursor:wait}
+.res button.sug{outline:4px solid currentColor;outline-offset:3px}
+.editing{display:none;align-items:center;justify-content:space-between;gap:8px;font-size:14px;background:var(--bg);border-radius:9px;padding:6px 6px 6px 12px;border:1.5px dashed var(--blue)}
+.editing.on{display:flex}
+.link{background:none;border:0;color:var(--blue);font-weight:600;min-height:44px;padding:0 10px}
+.board{display:grid;align-content:start;gap:14px}
+.rec{border-top:6px solid var(--red);padding-top:10px}
+.rec .big{font-size:clamp(64px,11vw,112px);letter-spacing:-.01em}
+.rec .big .d{color:var(--mute)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.tile{background:var(--paper);border-radius:12px;padding:12px}
+.tile .num{font-size:34px}.tile .lab{font-size:13px;color:var(--mute)}
+.split{display:grid;gap:6px}
+.sess{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;background:var(--paper);border-radius:12px;padding:10px 14px;font-size:15px}.sess:empty{display:none}
+.sess b{font:700 24px/1 "Barlow Condensed",Inter,sans-serif}.sess .warn{flex-basis:100%;color:var(--loss);font-weight:600;font-size:14px}
+.wm{min-height:44px;border-radius:22px;border:1.5px solid var(--line);background:var(--bg);padding:0 16px 0 8px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.wm .sw{width:34px;height:20px;border-radius:10px;background:var(--line);position:relative;flex:none}.wm .sw::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--bg);transition:left .15s}
+.wm[aria-pressed=true]{border-color:var(--ink)}.wm[aria-pressed=true] .sw{background:var(--ink)}.wm[aria-pressed=true] .sw::after{left:17px}
+.work .slip{border-style:dashed}.wmnote{display:none;font-size:13px;font-weight:600}.work .wmnote{display:block}
+.wtag{font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:1px 5px;margin-left:4px;white-space:nowrap}
+#oppLab.need select,#oppLab.need input{border-color:var(--loss);box-shadow:0 0 0 3px color-mix(in srgb,var(--loss) 25%,transparent)}#oppLab.need::after{content:"Pick the opponent's deck";color:var(--loss)}
+.elo{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) auto;gap:10px;align-items:end;background:var(--paper);border-radius:12px;padding:12px}
+.elo .chg{font-size:34px;white-space:nowrap;text-align:right;padding-bottom:2px}
+.elo .chg.up{color:var(--win)}.elo .chg.down{color:var(--loss)}
+.elo .cl{font-size:13px;color:var(--mute);text-align:right}
+.eadd{display:flex;gap:6px}.eadd input{flex:1;min-width:7em}.eadd .btn{flex:none;padding:0 12px}
+.efig{grid-column:1/-1;position:relative;height:150px}.efig svg{position:absolute;inset:0;width:100%;height:100%}
+.elist{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:center}.elist .ic{min-height:36px;padding:0 4px}
+@media(max-width:420px){.elo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.elo .cbox{grid-column:1/-1}.elo .chg,.elo .cl{text-align:left}}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line)}
+.bar i{display:block;height:100%}
+.bar .bw{background:var(--win)}.bar .bl{background:var(--loss)}.bar .bt{background:var(--tie)}
+.btn{min-height:44px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);padding:0 14px;font-weight:600}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:wait}
+.pbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+  <div class="title"><h1>PTCGL Log</h1><button type="button" class="wm" id="workMode" aria-pressed="false"><span class="sw" aria-hidden="true"></span><span id="wmLabel">Focused</span></button><span id="status">Connecting…</span><span style="margin-left:auto" class="small muted" id="who"></span><button type="button" class="link" id="signOut" hidden>Sign out</button></div>
+  <div class="top">
+    <form class="slip" id="slip" autocomplete="off">
+      <div class="editing" id="editing"><span>Editing a logged game</span><button type="button" class="link" id="cancelEdit">Cancel</button></div>
+      <div class="row">
+        <label>My deck<input id="myDeck" list="myDecks" required placeholder="e.g. Dragapult ex"></label>
+        <label id="oppLab">Opponent's deck<select id="oppSel"><option value="">Choose a deck…</option><option value="__new">+ New deck…</option></select><input id="oppDeck" placeholder="New deck name, e.g. Gardevoir ex" hidden></label>
+      </div>
+      <datalist id="myDecks"></datalist>
+      <div class="row">
+        <label>Turn order<div class="seg" id="order"><button type="button" data-v="first">Went first</button><button type="button" data-v="second">Went second</button></div></label>
+        <label>Date<input id="date" type="date"></label>
+      </div>
+      <div class="row">
+        <label>Turns I took<input id="myTurns" type="number" min="0" max="99" inputmode="numeric" placeholder="Filled from the log"></label>
+        <label>Notes<textarea id="notes" rows="1" placeholder="Prized both Dreepy, opp went Iono at 2…"></textarea></label>
+      </div>
+      <div class="res" id="res">
+        <button type="submit" class="w" data-r="W" disabled><span>Win</span></button>
+        <button type="submit" class="l" data-r="L" disabled><span>Loss</span></button>
+        <button type="submit" class="t" data-r="T" disabled><span>Tie</span></button>
+      </div>
+      <div class="wmnote">Unfocused is on: games are tagged Unfocused so you can filter them out of your stats.</div>
+      <div class="small muted">Tap the result to save. Your deck and turn order stay set for the next game.</div>
+    </form>
+    <div class="board">
+      <div class="sess" id="sess" aria-live="polite"></div>
+      <div class="rec">
+        <div class="lab muted small" id="recLab">Overall record</div>
+        <div class="big num" id="big">0<span class="d">–</span>0</div>
+        <div class="muted" id="sub">No games logged yet.</div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="num" id="tWr">—</div><div class="lab">Win rate</div></div>
+        <div class="tile"><div class="num" id="tStreak">—</div><div class="lab">Current streak</div></div>
+        <div class="tile"><div class="num" id="tToday">0</div><div class="lab">Games today</div></div>
+      </div>
+      <div class="elo">
+        <label>Starting ELO<input id="eloStart" type="number" inputmode="numeric" placeholder="e.g. 1500"></label>
+        <label>ELO now<div class="eadd"><input id="eloCur" type="number" inputmode="numeric" placeholder="e.g. 1532"><button class="btn pri" type="button" id="eloAdd">Add</button></div></label>
+        <div class="cbox"><div class="num chg" id="eloChg">—</div><div class="cl" id="eloNow">Change</div></div>
+        <div class="efig"><svg id="eloSvg" role="img" aria-label="ELO over time"></svg></div>
+        <div class="small muted elist" id="eloList"></div>
+      </div>
+      <div class="split" id="orderSplit"></div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.paste{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(16px,3vw,40px);align-items:start}
+@media(max-width:860px){.paste{grid-template-columns:minmax(0,1fr)}}
+#blog{min-height:190px;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace}
+.pin{display:grid;gap:10px}
+.an{background:var(--paper);border-radius:14px;padding:18px;border-left:6px solid var(--blue);min-height:190px}
+.an h3{font:700 24px/1.1 "Barlow Condensed",sans-serif;margin:0 0 6px;text-wrap:balance}
+.an h4{font-size:13px;color:var(--mute);margin:14px 0 4px;font-weight:600}
+.an ul{margin:0;padding-left:20px}.an li{margin:4px 0}.an p{margin:10px 0 0}
+.an .meta{font-size:14px;color:var(--mute)}
+.an .st{margin-top:10px;max-width:520px}.an .st td,.an .st th{padding:5px 8px}
+.needd{margin-top:12px;padding:10px 12px;border-radius:9px;border:1.5px solid var(--loss);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<section class="band" id="pasteBand"><div class="wrap">
+  <h2>Battle log</h2>
+  <div class="paste">
+    <div class="pin">
+      <label>My PTCGL username<input id="uname" placeholder="As it appears in the log"></label>
+      <label>Paste the battle log<textarea id="blog" placeholder="After a match, copy the game log in PTCG Live and paste it here. The stats appear as soon as you paste."></textarea></label>
+      <div class="pbar"><button class="btn pri" type="button" id="analyze">Read log</button><button class="btn" type="button" id="clearBlog">Clear</button><span class="small muted" id="pstat"></span></div>
+    </div>
+    <div class="an" id="an" aria-live="polite"><p class="muted" style="margin:0">Your game stats show here: prizes, knockouts, damage, first attack and first prize turns, evolutions, energy and mulligans, for you and your opponent. The slip at the top fills in from the log, and the stats are saved with the game.</p></div>
+  </div>
+</div></section>
+
+<style>
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:18px}
+.filters label{flex:1 1 160px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink);padding:6px 8px}
+td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mbar{width:170px}
+#mu .bar{height:20px;border-radius:10px}
+#mu td.n strong{font:700 24px/1 "Barlow Condensed",Inter,sans-serif}
+.muc{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}.muc label{flex:1 1 170px}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.fb{height:14px;background:var(--line);border-radius:7px;overflow:hidden}.fb i{display:block;height:100%;background:var(--red)}.fv{font-size:13px;white-space:nowrap;color:var(--mute)}
+.fig{position:relative;min-height:260px;background:var(--paper);border-radius:12px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.empty{padding:22px;text-align:center;color:var(--mute);background:var(--paper);border-radius:12px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.mbar{width:auto}}
+</style>
+<section class="band" style="background:var(--paper)"><div class="wrap">
+  <div class="filters">
+    <label>Show games with<select id="fDeck"><option value="">All my decks</option></select></label>
+    <label>Focus<select id="fFocus"><option value="">All games</option><option value="focused">Focused only</option><option value="work">Unfocused only</option></select></label>
+    <label>Period<select id="fPeriod"><option value="">All time</option><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+  </div>
+  <div>
+    <h2>Matchups</h2>
+    <div class="muc">
+      <label>Group by<select id="muGroup"><option value="opp">Opponent deck</option><option value="mine">My deck</option><option value="both">My deck and opponent deck</option></select></label>
+      <label>Sort by<select id="muSort"><option value="games">Most games</option><option value="high">Win % high to low</option><option value="low">Win % low to high</option><option value="name">Name A–Z</option></select></label>
+    </div>
+    <div class="small muted" id="lstats" style="margin-bottom:10px"></div>
+    <div id="mu"></div>
+  </div>
+  <div class="grid2" style="margin-top:32px">
+    <div>
+      <h2>Win rate over time</h2>
+      <div class="fig"><svg id="trend" role="img" aria-label="Rolling win rate"></svg></div>
+      <div class="small muted" style="margin-top:6px">Rolling win rate over your last 10 games at each point, oldest on the left.</div>
+    </div>
+    <div>
+      <h2>Most faced this week</h2>
+      <div id="faced"></div>
+      <div class="small muted" style="margin-top:6px">Opponent decks from the last 7 days, across all your decks.</div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.loghead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.loghead h2{margin:0}
+.loghead .acts{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-block;min-width:28px;text-align:center;border-radius:6px;font:800 16px/26px "Barlow Condensed",sans-serif;color:#fff}
+.pill.W{background:var(--win)}.pill.L{background:var(--loss)}.pill.T{background:var(--tie)}
+.ic{background:none;border:0;color:var(--blue);font-weight:600;min-height:40px;padding:0 6px}
+.ic.del{color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:10px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:8px;box-shadow:0 6px 24px #0004;max-width:calc(100vw - 32px);z-index:20}
+#toast.on{display:flex}#toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:40px;padding:0 10px}
+.bk{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.bkc{background:var(--bg);color:var(--ink);border-radius:14px;padding:18px;width:min(640px,100%);display:grid;gap:10px;max-height:90vh;overflow:auto}
+.bkc h2{margin:0}.bkc p{margin:0}#bkText{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;min-height:170px}
+.gate{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;z-index:30}
+.gatec{width:min(420px,100%);display:grid;gap:12px;background:var(--paper);border:2px solid var(--ink);border-radius:14px;padding:22px}
+.gatec h2{margin:0;font-size:36px}.gerr{color:var(--loss);font-size:14px;font-weight:600;min-height:1em}
+</style>
+<section class="band"><div class="wrap">
+  <div class="loghead"><h2>Game log</h2>
+    <div class="acts"><input id="q" type="search" placeholder="Search decks or notes" style="width:220px"><button class="btn" id="copyCsv" type="button">Copy as CSV</button><button class="btn" id="backup" type="button">Back up</button><button class="btn" id="restoreBtn" type="button">Restore</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div>
+  </div>
+  <div id="log"></div>
+  <div class="small muted" id="more" style="margin-top:10px"></div>
+  <div class="an" id="logAn" hidden style="margin-top:16px" aria-live="polite"></div>
+</div></section>
+
+<div id="bk" class="bk" hidden><div class="bkc" role="dialog" aria-modal="true" aria-labelledby="bkT"><h2 id="bkT">Backup</h2><p class="small muted" id="bkMsg"></p><textarea id="bkText" rows="8"></textarea><div class="pbar"><button class="btn pri" id="bkGo" type="button">Copy</button><button class="btn" id="bkFile" type="button">Choose a backup file</button><button class="btn" id="bkClose" type="button">Close</button></div></div></div>
+
+<div id="gate" class="gate" hidden>
+  <form class="gatec" id="gateForm" autocomplete="on">
+    <h2>PTCGL Log</h2>
+    <p class="small muted" style="margin:0" id="gateMsg">Sign in to see your games on any device.</p>
+    <div id="gSetup" hidden style="display:grid;gap:12px">
+      <label>Supabase Project URL<input id="gUrl" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+      <label>Supabase publishable key<input id="gKey" placeholder="sb_publishable_…" autocomplete="off"></label>
+    </div>
+    <div id="gAuth" style="display:grid;gap:12px">
+      <label>Email<input id="gEmail" type="email" autocomplete="email"></label>
+      <label>Password<input id="gPass" type="password" autocomplete="current-password" minlength="6"></label>
+    </div>
+    <div id="gNewWrap" hidden style="display:grid;gap:12px">
+      <label>New password<input id="gNew" type="password" autocomplete="new-password" minlength="6"></label>
+    </div>
+    <div class="gerr" id="gErr" role="alert"></div>
+    <div class="pbar"><button class="btn pri" type="submit" id="gIn">Sign in</button><button class="btn" type="button" id="gUp">Create account</button></div>
+    <button class="link" type="button" id="gForgot" style="justify-self:start;padding:0">Forgot password?</button>
+  </form>
+</div>
+
+<div id="toast" role="status"><span id="toastMsg"></span><button id="toastUndo" type="button">Undo</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n+1);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const pct=(w,n)=>n?Math.round(100*w/n)+'%':'—';
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const prefs=LS.get('ptcgl-prefs',{})||{};
+const savePrefs=()=>LS.set('ptcgl-prefs',prefs);
+
+let games=[],store=null,editId=null,order=prefs.order||'',mode='Ranked',showAll=false;
+$('myDeck').value=prefs.myDeck||'Dragapult ex';$('date').value=today();
+
+function setSeg(el,v){for(const b of el.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.v===v))}
+setSeg($('order'),order);
+$('order').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;order=order===b.dataset.v?'':b.dataset.v;setSeg($('order'),order)});
+let work=!!prefs.work;
+function setWork(v){work=v;$('workMode').setAttribute('aria-pressed',String(v));document.body.classList.toggle('work',v);$('wmLabel').textContent=v?'Unfocused':'Focused'}
+setWork(work);
+$('workMode').addEventListener('click',()=>{setWork(!work);prefs.work=work;savePrefs();toast(work?'Unfocused: new games are tagged Unfocused':'Focused')});
+
+/* ---------- storage: one row per item in your Supabase table, synced live ---------- */
+function supaStore(sb,uid){
+  const rows={};let cb0=null;
+  const emit=()=>{const all=Object.entries(rows).map(([id,d])=>({...d,id}));const e=all.find(x=>x.id==='_elo');if(e)setElo(e);setEloHist(all.filter(x=>x.id.startsWith('elo_')));if(cb0)cb0(all.filter(x=>!x.id.startsWith('_')&&!x.id.startsWith('elo_')))};
+  async function load(){
+    const got={};let from=0;
+    for(;;){const{data,error}=await sb.from('items').select('id,data').eq('user_id',uid).range(from,from+999);if(error)throw error;for(const r of data)got[r.id]=r.data;if(data.length<1000)break;from+=1000}
+    for(const k of Object.keys(rows))delete rows[k];Object.assign(rows,got);emit();
+  }
+  async function upMany(list){
+    for(let i=0;i<list.length;i+=200){const chunk=list.slice(i,i+200).map(([id,d])=>({user_id:uid,id,data:d,updated_at:new Date().toISOString()}));const{error}=await sb.from('items').upsert(chunk);if(error)throw error;for(const [id,d] of list.slice(i,i+200))rows[id]=d}
+    emit();
+  }
+  const up=(id,d)=>upMany([[id,d]]);
+  async function rm(id){const{error}=await sb.from('items').delete().eq('user_id',uid).eq('id',id);if(error)throw error;delete rows[id];emit()}
+  const strip=o=>{const{id,...r}=o;return[id,r]};
+  return{
+    async start(cb,fail){
+      cb0=cb;try{await load()}catch(e){if(fail)fail(e);return}
+      sb.channel('items-'+uid).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'user_id=eq.'+uid},p=>{
+        if(p.eventType==='DELETE'){const id=p.old&&p.old.id;if(id&&id in rows){delete rows[id];emit()}}
+        else if(p.new&&p.new.id){rows[p.new.id]=p.new.data;emit()}
+      }).subscribe();
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load().catch(()=>{})});
+    },
+    put(g){return up(...strip(g))},
+    putMany(list){return upMany(list.map(strip))},
+    del:rm,
+    putElo(o){return up('_elo',o)},
+    putEloEntry(e){return up(...strip(e))},
+    delEloEntry:rm
+  };
+}
+
+/* ---------- ELO ---------- */
+let elo={start:null,cur:null},eloHist=[];
+const esvg=$('eloSvg');
+const eloSorted=()=>eloHist.slice().sort((a,b)=>a.ts-b.ts);
+function eloDeltas(){const h=eloSorted(),m={};h.forEach((e,i)=>{if(!e.gameId)return;const p=i?h[i-1].elo:elo.start;if(p!=null)m[e.gameId]=e.elo-p});return m}
+function renderElo(){
+  const h=eloSorted(),last=h.length?h[h.length-1].elo:elo.cur;
+  const start=elo.start!=null?elo.start:(h.length?h[0].elo:null);
+  const d=start!=null&&last!=null?last-start:null;
+  const c=$('eloChg');c.textContent=d==null?'—':(d>0?'+':'')+d;c.className='num chg'+(d>0?' up':d<0?' down':'');
+  $('eloNow').textContent=last!=null?'Now '+last+' · change':'Change';
+  if(document.activeElement!==$('eloStart'))$('eloStart').value=elo.start??'';
+  const rec=h.slice(-4).reverse();
+  $('eloList').innerHTML=rec.length?'<span>Recent:</span>'+rec.map(e=>`<span>${esc(e.elo)} <span class="muted">${esc(String(e.date||'').slice(5))}</span><button class="ic del" type="button" data-ed="${esc(e.id)}" aria-label="Remove ELO entry ${esc(e.elo)}">×</button></span>`).join(''):'<span>Enter your ELO between games and tap Add to build the graph.</span>';
+  drawElo();
+}
+function drawElo(){
+  const W=esvg.clientWidth,H=esvg.clientHeight;if(!W)return;
+  const h=eloSorted(),start=elo.start;
+  const pts=(start!=null?[{elo:start}]:[]).concat(h);
+  if(pts.length<2){esvg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="13" fill="currentColor" opacity=".55">Your ELO graph appears after two entries</text>`;return}
+  const vals=pts.map(p=>p.elo);let lo=Math.min(...vals),hi=Math.max(...vals);
+  if(hi-lo<20){const m=(hi+lo)/2;lo=m-10;hi=m+10}
+  const pv=(hi-lo)*.15,tk=[Math.round(lo),Math.round(hi)];lo-=pv;hi+=pv;
+  const L=46,R=10,T=8,B=8,x=i=>L+(W-L-R)*i/(pts.length-1),y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  let o=tk.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${v}</text>`).join('');
+  if(start!=null)o+=`<line x1="${L}" x2="${W-R}" y1="${y(start)}" y2="${y(start)}" stroke="currentColor" stroke-dasharray="4 4" opacity=".35"/>`;
+  const path=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(p.elo).toFixed(1)).join('');
+  o+=`<path d="${path}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if(pts.length<=40)o+=pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.elo)}" r="3" fill="var(--blue)"/>`).join('');
+  const n=pts.length-1;o+=`<circle cx="${x(n)}" cy="${y(pts[n].elo)}" r="5" fill="var(--red)"/>`;
+  esvg.innerHTML=o;
+}
+const ero=new ResizeObserver(drawElo);ero.observe(esvg);
+function setElo(o){elo={start:o.start??null,cur:o.cur??null};renderElo()}
+function setEloHist(a){eloHist=(a||[]).filter(e=>e&&Number.isFinite(+e.elo)).map(e=>({...e,elo:Math.round(+e.elo),ts:+e.ts||0}));renderElo();render()}
+$('eloStart').addEventListener('input',()=>{const v=$('eloStart').value.trim();elo.start=v===''?null:Math.round(+v);renderElo()});
+$('eloStart').addEventListener('change',async()=>{if(!store)return;try{await store.putElo({start:elo.start,cur:elo.cur});toast('Starting ELO saved')}catch(e){toast('Could not save ELO')}});
+async function addElo(){
+  const v=$('eloCur').value.trim();if(v===''||!Number.isFinite(+v)){$('eloCur').focus();return}
+  if(!store){toast('Still connecting — try again in a moment');return}
+  const hs=eloSorted(),prev=hs[hs.length-1],lastG=games.slice().sort((a,b)=>b.ts-a.ts)[0],linked=new Set(eloHist.map(x=>x.gameId).filter(Boolean));
+  const e={id:'elo_'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),ts:Date.now(),date:today(),elo:Math.round(+v),gameId:lastG&&(!prev||lastG.ts>prev.ts)&&!linked.has(lastG.id)?lastG.id:null};
+  try{await store.putEloEntry(e);elo.cur=e.elo;store.putElo({start:elo.start,cur:elo.cur}).catch(()=>{});$('eloCur').value='';toast('ELO '+e.elo+' added'+(e.gameId?' · linked to your last game':''))}catch(err){toast('Could not save ELO')}
+}
+$('eloAdd').onclick=addElo;
+$('eloCur').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addElo()}});
+$('eloList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-ed]');if(!b||!store)return;const e=eloHist.find(x=>x.id===b.dataset.ed);if(!e)return;try{await store.delEloEntry(e.id);toast('Removed ELO '+e.elo,()=>store.putEloEntry(e))}catch(err){toast('Could not remove')}});
+
+function ready(s,label){
+  store=s;$('status').textContent=label;
+  for(const b of $('res').querySelectorAll('button'))b.disabled=false;
+}
+
+/* ---------- logging ---------- */
+$('slip').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault()});
+let lastR='W';
+$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(b)lastR=b.dataset.r});
+$('slip').addEventListener('submit',async e=>{
+  e.preventDefault();if(!store)return;
+  const r=(e.submitter&&e.submitter.dataset.r)||lastR;
+  const my=$('myDeck').value.trim();if(!my){$('myDeck').focus();return}
+  const od=$('oppDeck').value.trim();if(!od){$('oppLab').classList.add('need');(oppNew?$('oppDeck'):$('oppSel')).focus();toast('Pick the opponent\'s deck first');return}
+  const old=editId?games.find(g=>g.id===editId):null;
+  const pa=!editId&&pending?pending.a:null;
+  const g={id:editId||('g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),ts:old?old.ts:Date.now(),date:$('date').value||today(),myDeck:my,oppDeck:od,result:r,order,mode,work:editId?!!(old&&old.work):work,notes:$('notes').value.trim(),
+    myTurns:$('myTurns').value===''?null:Math.max(0,Math.min(99,parseInt($('myTurns').value,10)||0)),
+    analysis:pa||(old&&old.analysis)||null,
+    mulls:pa?pa.mulls??null:old?old.mulls??null:null,
+    behind:pa?pa.behind??null:old?old.behind??null:null};
+  if(g.analysis)g.analysis={...g.analysis,oppDeck:g.oppDeck,needDeck:false,suggest:''};
+  prefs.myDeck=my;prefs.order=order;savePrefs();
+  try{
+    await store.put(g);
+    toast((editId?'Updated: ':'Logged: ')+({W:'win',L:'loss',T:'tie'}[r])+' vs '+g.oppDeck);
+    for(const b of $('res').querySelectorAll('button'))b.classList.remove('sug');
+    if(pa){showAnalysis(g.analysis,'saved');pending=null;$('blog').value='';$('pstat').textContent=''}
+  }catch(err){toast('Could not save — check your connection and try again');return}
+  clearForm();
+});
+function clearForm(){editId=null;$('editing').classList.remove('on');setOpp('');$('oppLab').classList.remove('need');$('notes').value='';$('myTurns').value='';$('date').value=today()}
+$('cancelEdit').onclick=clearForm;
+
+/* ---------- opponent deck dropdown, learned from your own labels ---------- */
+let oppNew=false;
+const deckList=()=>[...new Set(games.map(g=>g.oppDeck).filter(d=>d&&d!=='Unknown'))].sort((a,b)=>a.localeCompare(b));
+function syncSel(){
+  const v=$('oppDeck').value,s=$('oppSel');
+  if(!oppNew&&v&&!deckList().includes(v))oppNew=true;
+  s.value=oppNew?'__new':v;if(s.selectedIndex<0)s.value='';
+  $('oppDeck').hidden=!oppNew;
+}
+function setOpp(name){name=String(name||'').trim();oppNew=!!name&&!deckList().includes(name);$('oppDeck').value=name;syncSel()}
+$('oppSel').addEventListener('change',()=>{const s=$('oppSel');$('oppLab').classList.remove('need');if(s.value==='__new'){oppNew=true;$('oppDeck').value='';syncSel();$('oppDeck').focus()}else{oppNew=false;$('oppDeck').value=s.value;syncSel()}});
+$('oppDeck').addEventListener('input',()=>$('oppLab').classList.remove('need'));
+function guessDeck(pk,main){
+  const P=[...new Set((pk||[]).map(s=>String(s).toLowerCase()))];
+  const sig={},n={};
+  for(const g of games){const op=g.analysis&&g.analysis.oppPokemon;if(!Array.isArray(op)||!op.length||!g.oppDeck||g.oppDeck==='Unknown')continue;const d=g.oppDeck;n[d]=(n[d]||0)+1;sig[d]=sig[d]||{};for(const p of new Set(op.map(s=>String(s).toLowerCase())))sig[d][p]=(sig[d][p]||0)+1}
+  const ds=Object.keys(sig),df={};for(const d of ds)for(const p in sig[d])df[p]=(df[p]||0)+1;
+  const sc=ds.map(d=>{let s=0;for(const p of P){const f=(sig[d][p]||0)/n[d];if(f)s+=f/df[p]}return[d,s]}).sort((a,b)=>b[1]-a[1]);
+  if(P.length&&sc.length&&sc[0][1]>=0.8&&(sc.length<2||sc[0][1]>=sc[1][1]*1.5))return{deck:sc[0][0],sure:true};
+  const m=String(main||'').toLowerCase().replace(/\s+ex$/,'').trim();
+  if(m){const hit=deckList().filter(d=>d.toLowerCase().includes(m));if(hit.length===1)return{deck:hit[0],sure:true}}
+  return{deck:'',sure:false};
+}
+
+/* ---------- battle log: read in the page, nothing is sent anywhere ---------- */
+$('uname').value=prefs.uname||'';
+$('uname').addEventListener('change',()=>{prefs.uname=$('uname').value.trim();savePrefs()});
+let pending=null;
+const reEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function gameStats(t,me,opp){
+  const st=()=>({prizes:0,kos:0,attacks:0,dmg:0,firstAtk:null,firstPrize:null,evos:0,energy:0,abilities:0,mulls:0});
+  const S={};S[me]=st();S[opp]=st();const tc={};tc[me]=0;tc[opp]=0;
+  for(const raw of t.split('\n')){
+    const ln=raw.trim().replace(/^- /,'');let m=ln.match(/^(.+?)'s Turn$/);
+    if(m&&tc[m[1]]!=null){tc[m[1]]++;continue}
+    for(const p of[me,opp]){const o=p===me?opp:me,x=S[p];
+      if(ln.startsWith(p+"'s ")||ln.startsWith(p+'’s ')){const rest=ln.slice(p.length+3);
+        m=rest.match(/ used .+? for (\d+) damage/);
+        if(m){x.attacks++;x.dmg+=+m[1];if(x.firstAtk==null)x.firstAtk=tc[p]||null}else if(/ used /.test(rest))x.abilities++;
+        if(/ was Knocked Out!/.test(rest))S[o].kos++}
+      if(ln.startsWith(p+' took ')){m=ln.match(/took (a|\d+) Prize cards?/);if(m){x.prizes+=m[1]==='a'?1:+m[1];if(x.firstPrize==null)x.firstPrize=tc[p]||null}if(/took a mulligan/.test(ln))x.mulls++}
+      if(ln.startsWith(p+' evolved '))x.evos++;
+      if(new RegExp('^'+reEsc(p)+' attached .*Energy').test(ln))x.energy++;
+    }
+  }
+  return{me:S[me],opp:S[opp]};
+}
+function statsTable(s){
+  const R=[['Prizes taken','prizes'],['Knockouts','kos'],['Attacks','attacks'],['Damage dealt','dmg'],['Avg damage per attack','avg'],['First attack (own turn #)','firstAtk'],['First prize (own turn #)','firstPrize'],['Evolutions','evos'],['Energy attached','energy'],['Abilities used','abilities'],['Mulligans','mulls']];
+  const v=(x,k)=>k==='avg'?(x.attacks?Math.round(x.dmg/x.attacks):'—'):(x[k]??'—');
+  return `<table class="st"><thead><tr><th>Stat</th><th class="n">You</th><th class="n">Opponent</th></tr></thead><tbody>${R.map(([l,k])=>`<tr><td>${l}</td><td class="n">${esc(v(s.me,k))}</td><td class="n">${esc(v(s.opp,k))}</td></tr>`).join('')}</tbody></table>`;
+}
+function quickParse(t,me,deck){
+  t=t.replace(/\r/g,'');
+  const names=[...new Set([...t.matchAll(/^(.+?)'s Turn\s*$/gm)].map(m=>m[1].trim()))];
+  if(!names.includes(me)){me='';const w=(String(deck||'').trim().split(/\s+/)[0]||'');if(w.length>2)me=names.find(n=>new RegExp(reEsc(n)+' (?:played|evolved .+? to) '+reEsc(w),'i').test(t))||''}
+  const opp=me?(names.find(n=>n!==me)||''):'';
+  let wentFirst=null;const df=t.match(/^(.+?) decided to go (first|second)/m);
+  if(df&&me)wentFirst=(df[1].trim()===me)===(df[2]==='first');
+  else{const t1=t.match(/^(.+?)'s Turn\s*$/m);if(t1&&me)wentFirst=t1[1].trim()===me}
+  let result=null;const w=t.match(/([^\n.]+?) wins\.?\s*$/m);
+  if(w&&me)result=w[1].trim()===me?'W':'L';
+  const howEnded=/All Prize cards taken/i.test(t)?'prizes':/conceded/i.test(t)?'concede':/no (?:more )?cards? (?:left )?in (?:their|the) deck|could not draw/i.test(t)?'deck out':/no Pok[eé]mon/i.test(t)?'no Pokémon in play':'';
+  const prz=n=>{if(!n)return null;let s=0;for(const m of t.matchAll(new RegExp('^'+reEsc(n)+' took (a|\\d+) Prize card','gm')))s+=m[1]==='a'?1:+m[1];return Math.min(6,s)};
+  const turns=(t.match(/^.+?'s Turn\s*$/gm)||[]).length||null;
+  const myTurns=me?(t.match(new RegExp('^'+reEsc(me)+"'s Turn\\s*$",'gm'))||[]).length||null:null;
+  const mulls=me?(t.match(new RegExp('^'+reEsc(me)+' took a mulligan','gm'))||[]).length:null;
+  let pm=0,po=0,behind=0;if(me)for(const m of t.matchAll(/^(.+?) took (a|\d+) Prize cards?/gm)){const k=m[2]==='a'?1:+m[2];if(m[1]===me)pm+=k;else po+=k;behind=Math.max(behind,po-pm)}
+  const op={};
+  if(opp){const o=reEsc(opp),add=n=>{n=n.trim();if(n)op[n]=0};
+    for(const re of[o+' played (.+?) to the (?:Bench|Active Spot)',o+' evolved .+? to (.+?)(?: on the Bench| in the Active Spot)?\\.$',o+"['’]s (.+?) (?:used|is now in the Active Spot|was Knocked Out)"])for(const m of t.matchAll(new RegExp(re,'gm')))add(m[1]);
+    for(const m of t.matchAll(new RegExp('^- '+o+' drew \\d+ cards? and played (?:them|it) to the Bench\\.\\n\\s*• (.+)$','gm')))for(const n of m[1].split(','))add(n);
+    for(const n in op)op[n]=(t.match(new RegExp(o+"['’]s "+reEsc(n)+'(?![\\w-])','g'))||[]).length;
+  }
+  const ranked=Object.keys(op).sort((a,b)=>op[b]-op[a]);
+  return{me,opponent:opp,wentFirst,result,howEnded,oppDeck:ranked.find(n=>/ ex$/.test(n))||ranked[0]||'',oppPokemon:ranked.slice(0,8),prizesMe:prz(me),prizesOpp:prz(opp),turns,myTurns,stats:me&&opp?gameStats(t,me,opp):null,mulls,behind:me?behind:null};
+}
+function apply(p){
+  if(editId)clearForm();
+  setOpp(p.oppDeck||'');$('oppLab').classList.toggle('need',!!p.needDeck);
+  if(p.wentFirst!=null){order=p.wentFirst?'first':'second';setSeg($('order'),order)}
+  if(p.myTurns)$('myTurns').value=p.myTurns;
+  $('date').value=today();
+  for(const b of $('res').querySelectorAll('button'))b.classList.toggle('sug',b.dataset.r===p.result);
+}
+const li=a=>(a||[]).filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join('');
+function showAnalysis(a,ctx,el,date){
+  const R={W:'Win',L:'Loss',T:'Tie'}[a.result]||'Result unclear';
+  const meta=[R+(a.oppDeck?' vs '+a.oppDeck:''),a.wentFirst==null?'':a.wentFirst?'went first':'went second',a.prizesMe!=null&&a.prizesOpp!=null?'prizes '+a.prizesMe+'–'+a.prizesOpp:'',a.turns?a.turns+' turns'+(a.myTurns?' ('+a.myTurns+' yours)':''):'',a.howEnded&&a.howEnded!=='unknown'&&a.howEnded!=='prizes'?'ended by '+a.howEnded:''].filter(Boolean).join(' · ');
+  let h=(date?`<div class="meta">Stats for your game on ${esc(date)}</div>`:'')+`<h3>${esc(meta)}</h3>`;
+  if(a.oppPokemon&&a.oppPokemon.length)h+=`<div class="meta">Opponent played: ${esc(a.oppPokemon.join(', '))}</div>`;
+  if(ctx==='new'&&a.needDeck)h+=`<div class="needd"><span>I couldn't tell which deck this was. Pick it under Opponent's deck at the top${a.suggest?', or':'.'}</span>${a.suggest?`<button class="btn" type="button" data-nd="${esc(a.suggest)}">Add “${esc(a.suggest)}” as a new deck</button>`:''}</div>`;
+  if(a.stats&&a.stats.me&&a.stats.opp)h+=statsTable(a.stats)+(a.behind!=null?`<div class="meta" style="margin-top:8px">Largest prize deficit: ${esc(a.behind)}</div>`:'');
+  if(a.summary)h+=`<p>${esc(a.summary)}</p>`;
+  if(a.keyMoments&&a.keyMoments.length)h+=`<h4>Key moments</h4><ul>${li(a.keyMoments)}</ul>`;
+  if(a.misplays&&a.misplays.length)h+=`<h4>Plays to review</h4><ul>${li(a.misplays)}</ul>`;
+  if(a.tips&&a.tips.length)h+=`<h4>Next time</h4><ul>${li(a.tips)}</ul>`;
+  if(ctx==='new'&&a.result)h+=`<div class="pbar" style="margin-top:14px"><button class="btn pri" type="button" id="saveDet">Save game as ${esc(R)}</button><span class="small muted">or adjust the slip at the top first</span></div>`;
+  if(ctx==='saved')h+=`<div class="small muted" style="margin-top:12px">Saved with this game.</div>`;
+  if(ctx==='log')h+=`<div class="pbar" style="margin-top:14px"><button class="btn" type="button" data-close-an>Close</button></div>`;
+  (el||$('an')).innerHTML=h;
+  const sd=$('saveDet');if(sd)sd.onclick=()=>{const b=$('res').querySelector('[data-r="'+a.result+'"]');if(b&&!b.disabled)b.click()};
+}
+function analyze(){
+  const t=$('blog').value.trim();if(t.length<40){$('pstat').textContent='Paste a full battle log first.';return}
+  const me=$('uname').value.trim();
+  const q=quickParse(t,me,$('myDeck').value);
+  const gd=guessDeck(q.oppPokemon,q.oppDeck);q.suggest=gd.sure?'':q.oppDeck;q.oppDeck=gd.deck;q.needDeck=!gd.sure;
+  apply(q);pending={a:q};
+  if(!me&&q.me){$('uname').value=q.me;prefs.uname=q.me;savePrefs()}
+  showAnalysis(q,'new');
+  $('pstat').textContent=!q.me?'Couldn\'t find you in this log. Check your username above.':q.needDeck?'Pick the opponent\'s deck in the slip, then save.':'Stats ready. Check the slip, then save.';
+}
+$('blog').addEventListener('paste',()=>setTimeout(analyze,0));
+$('an').addEventListener('click',e=>{const b=e.target.closest('[data-nd]');if(!b)return;setOpp(b.dataset.nd);$('oppLab').classList.remove('need');$('slip').scrollIntoView({behavior:'smooth',block:'start'})});
+$('analyze').onclick=analyze;
+$('clearBlog').onclick=()=>{$('blog').value='';$('pstat').textContent='';pending=null;for(const b of $('res').querySelectorAll('button'))b.classList.remove('sug')};
+
+/* ---------- toast with undo ---------- */
+let undoFn=null,tt;
+function toast(msg,undo){$('toastMsg').textContent=msg;undoFn=undo||null;$('toastUndo').style.display=undo?'':'none';$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),undo?6000:2500)}
+$('toastUndo').onclick=()=>{if(undoFn)undoFn();$('toast').classList.remove('on')};
+
+/* ---------- stats ---------- */
+function filtered(){
+  const d=$('fDeck').value,p=$('fPeriod').value,fo=$('fFocus').value;const from=p?daysAgo(+p):'';
+  return games.filter(g=>(!d||g.myDeck===d)&&(!fo||(fo==='work'?!!g.work:!g.work))&&(!from||g.date>=from)).sort((a,b)=>a.date===b.date?a.ts-b.ts:a.date<b.date?-1:1);
+}
+const tally=a=>{const t={W:0,L:0,T:0};for(const g of a)if(t[g.result]!=null)t[g.result]++;t.n=a.length;return t};
+const barHtml=t=>t.n?`<div class="bar"><i class="bw" style="width:${100*t.W/t.n}%"></i><i class="bt" style="width:${100*t.T/t.n}%"></i><i class="bl" style="width:${100*t.L/t.n}%"></i></div>`:'<div class="bar"></div>';
+const rec=t=>t.W+'–'+t.L+(t.T?'–'+t.T:'');
+
+function render(){
+  const decks=[...new Set(games.map(g=>g.myDeck))].sort();
+  $('myDecks').innerHTML=decks.map(d=>`<option value="${esc(d)}">`).join('');
+  $('oppSel').innerHTML='<option value="">Choose a deck…</option>'+deckList().map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('')+'<option value="__new">+ New deck…</option>';syncSel();
+  const fd=$('fDeck'),cur=fd.value;
+  fd.innerHTML='<option value="">All my decks</option>'+decks.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  fd.value=decks.includes(cur)?cur:'';
+
+  const a=filtered(),t=tally(a);
+  const filt=$('fDeck').value||$('fPeriod').value||$('fFocus').value;
+  $('recLab').textContent=filt?'Record for this filter':'Overall record';
+  $('big').innerHTML=`${t.W}<span class="d">–</span>${t.L}${t.T?`<span class="d">–</span>${t.T}`:''}`;
+  $('sub').textContent=t.n?`${t.n} game${t.n>1?'s':''} · ${t.T?'W–L–T':'W–L'}`:'No games logged yet. Fill in the slip and tap the result.';
+  $('tWr').textContent=pct(t.W,t.n);
+  let s=0,r=null;for(let i=a.length-1;i>=0;i--){if(r===null)r=a[i].result;if(a[i].result!==r)break;s++}
+  $('tStreak').textContent=r?r+s:'—';
+  $('tToday').textContent=games.filter(g=>g.date===today()).length;
+  const f=tally(a.filter(g=>g.order==='first')),sc=tally(a.filter(g=>g.order==='second'));
+  $('orderSplit').innerHTML=[['Going first',f],['Going second',sc]].concat(a.some(g=>g.work)&&!$('fFocus').value?[['Focused',tally(a.filter(g=>!g.work))],['Unfocused',tally(a.filter(g=>g.work))]]:[]).map(([l,x])=>`<div style="display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center"><span class="small muted">${l}</span>${barHtml(x)}<span class="small" style="white-space:nowrap">${x.n?rec(x)+' · '+pct(x.W,x.n):'—'}</span></div>`).join('');
+
+  /* matchups */
+  const gb=$('muGroup').value,sb=$('muSort').value;
+  const key=g=>gb==='mine'?g.myDeck:gb==='both'?g.myDeck+' · '+g.oppDeck:g.oppDeck;
+  const by={};for(const g of a)(by[key(g)]=by[key(g)]||[]).push(g);
+  const wr=t=>t.n?t.W/t.n:0;
+  const cmp={games:(x,y)=>y.t.n-x.t.n,high:(x,y)=>wr(y.t)-wr(x.t)||y.t.n-x.t.n,low:(x,y)=>wr(x.t)-wr(y.t)||y.t.n-x.t.n,name:()=>0}[sb]||(()=>0);
+  const rows=Object.entries(by).map(([k,v])=>({k,v,my:v[0].myDeck,op:v[0].oppDeck,t:tally(v),f:tally(v.filter(g=>g.order==='first')),s:tally(v.filter(g=>g.order==='second'))})).sort((x,y)=>cmp(x,y)||(gb==='both'?x.my.localeCompare(y.my)||x.op.localeCompare(y.op):x.k.localeCompare(y.k)));
+  const head=gb==='mine'?'<th>My deck</th>':gb==='both'?'<th>My deck</th><th>Opponent deck</th>':'<th>Opponent deck</th>';
+  const cells=r=>gb==='mine'?`<td><strong>${esc(r.my)}</strong></td>`:gb==='both'?`<td>${esc(r.my)}</td><td><strong>${esc(r.op)}</strong></td>`:`<td><strong>${esc(r.op)}</strong></td>`;
+  const eds=eloDeltas();
+  const eloSum=v=>{let s=0,n=0;for(const g of v)if(eds[g.id]!=null){s+=eds[g.id];n++}return n?(s>0?'+':'')+s:'—'};
+  const avgT=v=>{const x=v.filter(g=>Number.isFinite(g.myTurns)&&g.myTurns>0);return x.length?(x.reduce((s,g)=>s+g.myTurns,0)/x.length).toFixed(1):'—'};
+  const mullR=v=>{const x=v.filter(g=>g.mulls!=null);return x.length?Math.round(100*x.filter(g=>g.mulls>0).length/x.length)+'%':'—'};
+  $('mu').innerHTML=rows.length?`<table class="stack"><thead><tr>${head}<th class="n">Games</th><th class="n">W–L–T</th><th class="n">Win %</th><th class="mbar"></th><th class="n">1st / 2nd</th><th class="n">ELO ±</th><th class="n">Avg turns</th><th class="n">Mull %</th></tr></thead><tbody>${rows.map(r=>`<tr>${cells(r)}<td class="n">${r.t.n}</td><td class="n">${r.t.W}–${r.t.L}–${r.t.T}</td><td class="n"><strong>${pct(r.t.W,r.t.n)}</strong></td><td class="mbar">${barHtml(r.t)}</td><td class="n">${pct(r.f.W,r.f.n)} / ${pct(r.s.W,r.s.n)}</td><td class="n">${eloSum(r.v)}</td><td class="n">${avgT(r.v)}</td><td class="n">${mullR(r.v)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Matchups appear once you log games.</div>';
+
+  /* log stats */
+  const wt=a.filter(g=>Number.isFinite(g.myTurns)&&g.myTurns>0),wm=a.filter(g=>g.mulls!=null),wb=a.filter(g=>g.behind!=null&&g.behind>=2),ls=[];
+  if(wt.length)ls.push('Average game: '+(wt.reduce((s,g)=>s+g.myTurns,0)/wt.length).toFixed(1)+' of your turns');
+  if(wm.length)ls.push('Mulligan rate: '+Math.round(100*wm.filter(g=>g.mulls>0).length/wm.length)+'%');
+  if(wb.length)ls.push('Comebacks: won '+wb.filter(g=>g.result==='W').length+' of '+wb.length+' games where you trailed by 2+ prizes');
+  $('lstats').textContent=ls.length?ls.join(' · ')+' (from pasted battle logs)':'';
+
+  /* most faced this week */
+  const wk=daysAgo(7),fc={};for(const g of games)if(g.date>=wk)fc[g.oppDeck]=(fc[g.oppDeck]||0)+1;
+  const fr=Object.entries(fc).sort((x,y)=>y[1]-x[1]).slice(0,6),ftot=Object.values(fc).reduce((s,v)=>s+v,0);
+  $('faced').innerHTML=fr.length?fr.map(([k,v])=>`<div class="frow"><span class="fn">${esc(k)}</span><div class="fb"><i style="width:${100*v/fr[0][1]}%"></i></div><span class="fv">${v} · ${Math.round(100*v/ftot)}%</span></div>`).join(''):'<div class="empty">Decks you face in the last 7 days show here.</div>';
+
+  /* today's session */
+  const td=today(),tg=games.filter(g=>g.date===td).sort((x,y)=>x.ts-y.ts),tday=tally(tg);
+  const hs=eloSorted(),hToday=hs.filter(e=>e.date===td),hBefore=hs.filter(e=>e.date<td);
+  const base=hBefore.length?hBefore[hBefore.length-1].elo:(elo.start!=null?elo.start:(hToday[0]?hToday[0].elo:null));
+  const ed=hToday.length&&base!=null?hToday[hToday.length-1].elo-base:null;
+  let lossRun=0;for(let i=tg.length-1;i>=0&&tg[i].result==='L';i--)lossRun++;
+  $('sess').innerHTML=tg.length||hToday.length?`<span>Today</span><b>${rec(tday)}</b>${ed!=null?`<span>ELO <b style="color:var(--${ed>=0?'win':'loss'})">${ed>0?'+':''}${ed}</b></span>`:''}${lossRun>=3?`<span class="warn">${lossRun} losses in a row. A short break before the next queue might help.</span>`:''}`:'';
+
+  drawTrend();renderLog();
+}
+
+/* trend chart */
+const svg=$('trend');
+function drawTrend(){
+  const a=filtered(),W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
+  if(a.length<2){svg.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".55" font-size="14">Log a couple of games to see the trend</text>`;return}
+  const pts=a.map((g,i)=>{const w=a.slice(Math.max(0,i-9),i+1);return 100*w.filter(x=>x.result==='W').length/w.length});
+  const L=36,R=14,T=14,B=26,x=i=>L+(W-L-R)*i/(pts.length-1),y=v=>T+(H-T-B)*(1-v/100);
+  const ticks=W<520?[0,50,100]:[0,25,50,75,100];
+  let o=ticks.map(v=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity="${v===50?.35:.12}" ${v===50?'stroke-dasharray="4 4"':''}/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${v}%</text>`).join('');
+  const path=pts.map((v,i)=>(i?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1)).join('');
+  o+=`<path d="${path} L${x(pts.length-1)},${y(0)} L${x(0)},${y(0)}Z" fill="var(--blue)" opacity=".12"/><path d="${path}" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  const lv=pts[pts.length-1];o+=`<circle cx="${x(pts.length-1)}" cy="${y(lv)}" r="5" fill="var(--red)"/>`;
+  o+=`<text x="${L}" y="${H-6}" font-size="12" fill="currentColor" opacity=".6">Game 1</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">Game ${pts.length}</text>`;
+  svg.innerHTML=o;
+}
+const ro=new ResizeObserver(drawTrend);ro.observe(svg);
+
+/* log */
+function renderLog(){
+  const eds=eloDeltas();
+  const q=$('q').value.trim().toLowerCase();
+  let a=filtered().reverse();if(q)a=a.filter(g=>(g.myDeck+' '+g.oppDeck+' '+(g.notes||'')).toLowerCase().includes(q));
+  const lim=showAll?a.length:50,shown=a.slice(0,lim);
+  $('log').innerHTML=shown.length?`<table class="stack"><thead><tr><th>Result</th><th>Date</th><th>My deck</th><th>Opponent</th><th>Order</th><th class="n">My turns</th><th class="n">ELO</th><th>Notes</th><th></th></tr></thead><tbody>${shown.map(g=>`<tr><td><span class="pill ${esc(g.result)}">${esc(g.result)}</span>${g.work?'<span class="wtag">Unfocused</span>':''}</td><td style="white-space:nowrap">${esc(g.date)}</td><td>${esc(g.myDeck)}</td><td><strong>${esc(g.oppDeck)}</strong></td><td>${g.order==='first'?'1st':g.order==='second'?'2nd':''}</td><td class="n">${esc(g.myTurns??'')}</td><td class="n">${eds[g.id]!=null?(eds[g.id]>0?'+':'')+eds[g.id]:''}</td><td>${esc(g.notes||'')}</td><td style="white-space:nowrap">${g.analysis?`<button class="ic" data-v="${esc(g.id)}">Stats</button>`:''}<button class="ic" data-e="${esc(g.id)}">Edit</button><button class="ic del" data-d="${esc(g.id)}">Delete</button></td></tr>`).join('')}</tbody></table>`:`<div class="empty">${games.length?'No games match.':'Your games will be listed here, newest first.'}</div>`;
+  $('more').innerHTML=a.length>lim?`Showing 50 of ${a.length}. <button class="ic" id="showAll">Show all</button>`:'';
+  const sa=$('showAll');if(sa)sa.onclick=()=>{showAll=true;renderLog()};
+}
+$('log').addEventListener('click',async e=>{
+  const ed=e.target.closest('[data-e]'),de=e.target.closest('[data-d]'),rv=e.target.closest('[data-v]');
+  if(rv){const g=games.find(x=>x.id===rv.dataset.v);if(g&&g.analysis){const b=$('logAn');b.hidden=false;showAnalysis(g.analysis,'log',b,g.date);b.scrollIntoView({behavior:'smooth',block:'nearest'})}}
+  if(ed){const g=games.find(x=>x.id===ed.dataset.e);if(!g)return;editId=g.id;$('editing').classList.add('on');$('myDeck').value=g.myDeck;setOpp(g.oppDeck);$('notes').value=g.notes||'';$('date').value=g.date;$('myTurns').value=g.myTurns??'';order=g.order||'';setSeg($('order'),order);$('slip').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(de&&store){const g=games.find(x=>x.id===de.dataset.d);if(!g)return;try{await store.del(g.id);toast('Deleted game vs '+g.oppDeck,()=>store.put(g))}catch(err){toast('Could not delete')}}
+});
+for(const id of['muGroup','muSort']){if(prefs[id]&&$(id).querySelector('option[value="'+prefs[id]+'"]'))$(id).value=prefs[id];$(id).addEventListener('change',()=>{prefs[id]=$(id).value;savePrefs();render()})}
+for(const id of['fDeck','fPeriod','fFocus'])$(id).addEventListener('change',()=>{showAll=false;render()});
+$('q').addEventListener('input',renderLog);
+$('logAn').addEventListener('click',e=>{if(e.target.closest('[data-close-an]'))$('logAn').hidden=true});
+
+/* ---------- backup & restore ---------- */
+function downloadText(name,text){try{const b=new Blob([text],{type:'application/json'}),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),3000);return true}catch(e){return false}}
+$('backup').onclick=()=>{
+  const data=JSON.stringify({app:'ptcgl-log',version:1,exported:new Date().toISOString(),elo:{start:elo.start,cur:elo.cur},eloHistory:eloHist.map(e=>({...e})),games:games.map(g=>({...g}))});
+  if(downloadText('ptcgl-log-backup-'+today()+'.json',data))toast('Backup saved: '+games.length+' games');else openBk('backup',data);
+};
+const num=v=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(+v)?Math.round(+v):null;
+const cleanGame=r=>({id:String(r.id).replace(/[^\w-]/g,'').slice(0,40)||('g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),ts:Number.isFinite(+r.ts)?+r.ts:Date.now(),date:/^\d{4}-\d\d-\d\d$/.test(r.date)?r.date:today(),myDeck:String(r.myDeck||'Unknown').slice(0,60),oppDeck:String(r.oppDeck||'Unknown').slice(0,60),result:r.result,order:['first','second'].includes(r.order)?r.order:'',mode:'Ranked',notes:String(r.notes||'').slice(0,2000),myTurns:num(r.myTurns),analysis:r.analysis&&typeof r.analysis==='object'?r.analysis:null,work:!!r.work,mulls:num(r.mulls),behind:num(r.behind)});
+let bkMode='';
+function openBk(m,data){
+  bkMode=m;const r=m==='restore',t=$('bkText');
+  $('bkT').textContent=r?'Restore a backup':'Your backup';
+  $('bkMsg').textContent=r?'Paste the text of a backup below, or choose a backup file. Games already in your log are skipped.':'A file couldn’t be saved here, so here is your backup as text ('+games.length+' games). Copy it and keep it somewhere safe. To restore it, tap Restore and paste it in.';
+  t.value=r?'':data;t.readOnly=!r;t.placeholder=r?'Paste backup text here':'';
+  $('bkGo').textContent=r?'Restore':'Copy';$('bkFile').hidden=!r;$('bk').hidden=false;(r?t:$('bkGo')).focus();
+}
+$('bkClose').onclick=()=>{$('bk').hidden=true};
+$('bk').addEventListener('click',e=>{if(e.target===$('bk'))$('bk').hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('bk').hidden)$('bk').hidden=true});
+$('bkFile').onclick=()=>{$('restoreFile').value='';$('restoreFile').click()};
+$('bkGo').onclick=async()=>{
+  const t=$('bkText');if(bkMode==='restore'){doRestore(t.value);return}
+  t.focus();t.select();
+  try{await navigator.clipboard.writeText(t.value);toast('Backup copied')}catch(e){let ok=false;try{ok=document.execCommand('copy')}catch(x){}toast(ok?'Backup copied':'Text selected — press Ctrl+C, or long-press and Copy')}
+};
+$('restoreBtn').onclick=()=>openBk('restore');
+$('restoreFile').addEventListener('change',async()=>{const f=$('restoreFile').files[0];if(f)doRestore(await f.text())});
+async function doRestore(txt){
+  if(!store){toast('Still connecting — try again in a moment');return}
+  let b;try{b=JSON.parse(String(txt||'').trim())}catch(e){toast('That isn\'t a PTCGL Log backup');return}
+  const list=Array.isArray(b)?b:b&&Array.isArray(b.games)?b.games:null;
+  if(!list){toast('That isn\'t a PTCGL Log backup');return}
+  $('bk').hidden=true;
+  const have=new Set(games.map(g=>g.id)),add=[];let skipped=0;
+  for(const raw of list){
+    if(!raw||typeof raw!=='object'||!raw.id||!['W','L','T'].includes(raw.result)){skipped++;continue}
+    const g=cleanGame(raw);if(/^(_|elo_)/.test(g.id))g.id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    if(have.has(g.id)){skipped++;continue}have.add(g.id);add.push(g);
+  }
+  const eh=[];
+  if(b&&Array.isArray(b.eloHistory)){const hv=new Set(eloHist.map(e=>e.id));for(const e of b.eloHistory){if(!e||!Number.isFinite(+e.elo))continue;const id=String(e.id||'').replace(/[^\w-]/g,'').slice(0,40);if(!id.startsWith('elo_')||hv.has(id))continue;hv.add(id);eh.push({id,ts:Number.isFinite(+e.ts)?+e.ts:Date.now(),date:/^\d{4}-\d\d-\d\d$/.test(e.date)?e.date:today(),elo:Math.round(+e.elo),gameId:e.gameId?String(e.gameId).replace(/[^\w-]/g,'').slice(0,40):null})}}
+  $('restoreBtn').disabled=true;toast('Restoring '+add.length+' games…');
+  try{
+    if(add.length||eh.length)await store.putMany(add.concat(eh));
+    if(b&&b.elo&&elo.start==null&&elo.cur==null&&(b.elo.start!=null||b.elo.cur!=null))await store.putElo({start:num(b.elo.start),cur:num(b.elo.cur)});
+    toast('Restored '+add.length+' game'+(add.length===1?'':'s')+(skipped?' · '+skipped+' already here or unreadable':''));
+  }catch(e){toast('Restore stopped partway — check your connection and run it again')}
+  $('restoreBtn').disabled=false;
+}
+
+$('copyCsv').onclick=async()=>{
+  const c=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[['date','result','my_deck','opp_deck','order','my_turns','unfocused','notes'],...filtered().map(g=>[g.date,g.result,g.myDeck,g.oppDeck,g.order,g.myTurns,g.work?'yes':'',g.notes])];
+  try{await navigator.clipboard.writeText(rows.map(r=>r.map(c).join(',')).join('\n'));toast('Copied '+(rows.length-1)+' games as CSV')}catch(e){toast('Copy was blocked by the browser')}
+};
+
+/* ---------- sign-in and connection ---------- */
+let sb=null;
+const recovering=/type=recovery/.test(location.hash);
+function gate(modeName,msg,err){
+  const setup=modeName==='setup',np=modeName==='newpass',auth=modeName==='auth';
+  $('gSetup').hidden=!setup;$('gAuth').hidden=!auth;$('gNewWrap').hidden=!np;$('gUp').hidden=!auth;$('gForgot').hidden=!auth;
+  $('gIn').textContent=setup?'Connect':np?'Save new password':'Sign in';
+  $('gateMsg').textContent=msg||(setup?'Connect this device to your Supabase project. You only do this once per device.':np?'Choose a new password for your account.':'Sign in to see your games on any device.');
+  $('gErr').textContent=err||'';$('gate').hidden=false;$('gate').dataset.mode=modeName;
+  (setup?$('gUrl'):np?$('gNew'):$('gEmail')).focus();
+}
+function cfg(){const c=window.PTCGL_CONFIG||{};return{url:(c.url||LS.get('ptcgl-sb-url','')||'').trim(),key:(c.anonKey||LS.get('ptcgl-sb-key','')||'').trim()}}
+async function begin(user){
+  $('gate').hidden=true;$('who').textContent=user.email||'';$('signOut').hidden=false;
+  $('status').textContent='Loading your games…';
+  const s=supaStore(sb,user.id);let first=true;
+  await s.start(list=>{games=list;render();if(first){first=false;ready(s,'Synced to your account')}},err=>{$('status').textContent='Could not load your games: '+(err&&err.message||err)+'. Reload to try again.'});
+}
+async function connect(){
+  const c=cfg();
+  if(!window.supabase||!window.supabase.createClient){$('status').textContent='Could not load the sync library. Check your internet connection and reload.';return}
+  if(!c.url||!c.key){gate('setup');return}
+  try{sb=window.supabase.createClient(c.url,c.key)}catch(e){gate('setup','','That URL or key didn\'t work: '+(e.message||e));return}
+  sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')location.reload();if(ev==='PASSWORD_RECOVERY')gate('newpass')});
+  const{data}=await sb.auth.getSession();
+  if(recovering)gate('newpass');
+  else if(data&&data.session)begin(data.session.user);else gate('auth');
+}
+$('gateForm').addEventListener('submit',async e=>{
+  e.preventDefault();$('gErr').textContent='';
+  if($('gate').dataset.mode==='setup'){
+    const u=$('gUrl').value.trim(),k=$('gKey').value.trim();
+    if(!/^https:\/\/.+/.test(u)||k.length<20){$('gErr').textContent='Paste the Project URL (starts with https://) and the publishable key (starts with sb_publishable_).';return}
+    LS.set('ptcgl-sb-url',u);LS.set('ptcgl-sb-key',k);connect();return;
+  }
+  if($('gate').dataset.mode==='newpass'){
+    const pw=$('gNew').value;if(pw.length<6){$('gErr').textContent='Use at least 6 characters.';return}
+    $('gIn').disabled=true;
+    const{data,error}=await sb.auth.updateUser({password:pw});
+    $('gIn').disabled=false;
+    if(error){$('gErr').textContent=error.message+' If the reset link has expired, reload this page and use Forgot password? again.';return}
+    history.replaceState(null,'',location.pathname+location.search);
+    toast('Password updated');begin(data.user);return;
+  }
+  const email=$('gEmail').value.trim(),password=$('gPass').value;
+  if(!email||password.length<6){$('gErr').textContent='Enter your email and a password of at least 6 characters.';return}
+  $('gIn').disabled=true;
+  const{data,error}=await sb.auth.signInWithPassword({email,password});
+  $('gIn').disabled=false;
+  if(error){$('gErr').textContent=error.message;return}
+  begin(data.user);
+});
+$('gUp').addEventListener('click',async()=>{
+  const email=$('gEmail').value.trim(),password=$('gPass').value;
+  if(!email||password.length<6){$('gErr').textContent='Enter your email and a password of at least 6 characters, then tap Create account.';return}
+  $('gUp').disabled=true;
+  const{data,error}=await sb.auth.signUp({email,password});
+  $('gUp').disabled=false;
+  if(error){$('gErr').textContent=error.message;return}
+  if(data.session)begin(data.user);else gate('auth','Account created. Check your email for a confirmation link, then come back and sign in.');
+});
+$('gForgot').addEventListener('click',async()=>{
+  const email=$('gEmail').value.trim();
+  if(!email){$('gErr').textContent='Type your email above, then tap Forgot password? again.';$('gEmail').focus();return}
+  $('gForgot').disabled=true;
+  const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+  $('gForgot').disabled=false;
+  if(error){$('gErr').textContent=error.message;return}
+  $('gErr').textContent='';$('gateMsg').textContent='If that email has an account, a reset link is on its way. Open the link to choose a new password.';
+});
+$('signOut').onclick=()=>{if(sb)sb.auth.signOut()};
+
+render();
+connect();
+}
+</script>
+</body>
+</html>
